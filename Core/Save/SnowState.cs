@@ -37,6 +37,18 @@ namespace SeamlessOutdoors
             return Math.Max(0f, Math.Min(ModServices.SnowRegionDepth.Max, Math.Min(depth, Math.Max(ModServices.SnowClock.Level, block.Base[cellIndex] - melt))));
         }
 
+        // Whether the player has changed the snow anywhere in this box of cells (a block of cells exists under any part of it).
+        // Where none has, Depth is the fallen snow's everywhere in it.
+        public bool AnyBlockIn(int firstColumn, int firstRow, int lastColumn, int lastRow)
+        {
+            if (m_Region == null) return false;
+            int lastBlockX = SnowMath.FloorDiv(lastColumn, BLOCK), lastBlockZ = SnowMath.FloorDiv(lastRow, BLOCK);
+            for (int blockZ = SnowMath.FloorDiv(firstRow, BLOCK); blockZ <= lastBlockZ; blockZ++)
+                for (int blockX = SnowMath.FloorDiv(firstColumn, BLOCK); blockX <= lastBlockX; blockX++)
+                    if (m_Region.Blocks.ContainsKey(SnowMath.Key(blockX, blockZ))) return true;
+            return false;
+        }
+
         public void Set(int column, int row, float depth, float hours)
         {
             if (m_Region == null) return;
