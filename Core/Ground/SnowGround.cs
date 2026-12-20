@@ -45,15 +45,19 @@ namespace SeamlessOutdoors
             float lowest = float.MaxValue, highest = float.MinValue;
 
             for (int row = 0; row < pointsPerSide; row++)
+            {
+                int rowStart = row * pointsPerSide;
+                ModServices.GroundTerrains.CellHeights(firstColumn, firstRow + row, pointsPerSide, ground, rowStart);
                 for (int column = 0; column < pointsPerSide; column++)
                 {
-                    int pointIndex = row * pointsPerSide + column;
+                    int pointIndex = rowStart + column;
                     cap[pointIndex] = float.MaxValue;
-                    float height = ModServices.GroundTerrains.CellHeight(firstColumn + column, firstRow + row);
-                    ground[pointIndex] = height; terrain[pointIndex] = height;
+                    float height = ground[pointIndex];
+                    terrain[pointIndex] = height;
                     if (!float.IsNaN(height)) { lowest = Math.Min(lowest, height); highest = Math.Max(highest, height); }
-                    if (column == pointsPerSide - 1 && (row & 7) == 7) yield return null;
                 }
+                if ((row & 7) == 7) yield return null;
+            }
             if (lowest == float.MaxValue) yield break;
 
             // Snow runs through built things; roofs, floors and walls are not ray-tested per cell.
