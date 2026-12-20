@@ -489,8 +489,14 @@ namespace SeamlessOutdoors
             {
                 BuildBase(fallen);
                 m_BaseFallen = fallen; m_BaseMost = most;
-                for (int pointIndex = 0; pointIndex < m_Mark.Length; pointIndex++) m_Mark[pointIndex] = Valid(pointIndex) ? RawMark(pointIndex, fallen) : 0f;
-                Blur(ref m_Mark, 1); Blur(ref m_Mark, pointsPerSide);
+                // Where the player has changed no snow, Depth is the fallen snow's and every mark is exactly 0: nothing to work out.
+                if (!ModServices.SnowState.AnyBlockIn(analysis.FirstColumn, analysis.FirstRow, analysis.FirstColumn + pointsPerSide - 1, analysis.FirstRow + pointsPerSide - 1))
+                    Array.Clear(m_Mark, 0, m_Mark.Length);
+                else
+                {
+                    for (int pointIndex = 0; pointIndex < m_Mark.Length; pointIndex++) m_Mark[pointIndex] = Valid(pointIndex) ? RawMark(pointIndex, fallen) : 0f;
+                    Blur(ref m_Mark, 1); Blur(ref m_Mark, pointsPerSide);
+                }
                 firstColumn = firstRow = 0; lastColumn = lastRow = pointsPerSide - 1;
             }
             else
