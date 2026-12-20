@@ -48,6 +48,10 @@ namespace SeamlessOutdoors
         [Choice("Calendar", "Early winter", "Middle winter", "Late winter", "Deep winter")]
         public int force = 0;
 
+        [Name("Starting snow")]
+        [Description("A new game begins with snow lying in every region, as much as the season allows (early winter: its limit). Off: it builds up from snowfall.")]
+        public bool startSnow = false;
+
         [Section("Snow amount")]
         [Name("Deepest snow (%)")]
         [Description("Every map's depth in deep winter. 100 is 1 m on the coast up to 2.5 m in Ash Canyon.")]
@@ -132,6 +136,8 @@ namespace SeamlessOutdoors
         public static int Indicator => s_Instance == null ? 1 : s_Instance.indicator;
 
         public static int SeasonForced => s_Instance == null ? -1 : s_Instance.force - 1;
+
+        public static bool StartSnow => s_Instance != null && s_Instance.startSnow;
 
         public static float SeasonDays(int season)
         {

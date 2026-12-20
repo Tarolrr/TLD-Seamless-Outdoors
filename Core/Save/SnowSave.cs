@@ -34,7 +34,15 @@ namespace SeamlessOutdoors
         public RegionState RegionOf(string scene)
         {
             RegionState region;
-            if (!m_Regions.TryGetValue(scene, out region)) m_Regions[scene] = region = new RegionState();
+            if (!m_Regions.TryGetValue(scene, out region)) m_Regions[scene] = region = NewRegion(scene);
+            return region;
+        }
+
+        // A region not met yet: in a game just begun it already holds the starting snow.
+        private static RegionState NewRegion(string scene)
+        {
+            var region = new RegionState();
+            if (ModServices.SnowSeason.Hours < 24f) region.Level = ModServices.SnowRegionDepth.StartOf(scene);
             return region;
         }
 

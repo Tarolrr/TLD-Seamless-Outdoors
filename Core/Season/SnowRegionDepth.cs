@@ -34,6 +34,14 @@ namespace SeamlessOutdoors
         // As deep as it may get this season (SnowSeason).
         public float MaxOf(string scene) => FullOf(scene) * SnowSettings.DepthScale * ModServices.SnowSeason.Share;
 
+        // Snow lying in a region as a new game begins ("Starting snow"): the limit of the season it starts in.
+        public float StartOf(string scene)
+        {
+            if (!SnowSettings.StartSnow) return 0f;
+            int season = Math.Max(0, SnowSettings.SeasonForced);
+            return FullOf(scene) * SnowSettings.DepthScale * SnowSettings.SeasonShare(season);
+        }
+
         private float FullOf(string scene)
         {
             MelonPreferences_Entry<float> entry;
