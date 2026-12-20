@@ -305,6 +305,13 @@ namespace SeamlessOutdoors
         }
 
         // A chunk the player is in, beside or walking into.
+        private bool UrgentMissing(float playerX, float playerZ, float aheadX, float aheadZ)
+        {
+            for (int index = 0; index < m_Missing.Count; index++)
+                if (Urgent(m_Missing[index], playerX, playerZ, aheadX, aheadZ)) return true;
+            return false;
+        }
+
         private static bool Urgent(long key, float playerX, float playerZ, float aheadX, float aheadZ) =>
             DistanceSquaredTo(key, playerX, playerZ) < URGENT_METRES * URGENT_METRES || DistanceSquaredTo(key, aheadX, aheadZ) < URGENT_METRES * URGENT_METRES;
 
@@ -441,6 +448,9 @@ namespace SeamlessOutdoors
             {
                 if (m_Making != null)
                 {
+                    // A far chunk is meshed by the background call, on its own smaller budget, so that it does not take the
+                    // urgent one. The slot is finished here only when it holds an urgent chunk or one is waiting for it.
+                    if (urgentOnly && !Priming && !Urgent(m_MakingKey, playerX, playerZ, aheadX, aheadZ) && !UrgentMissing(playerX, playerZ, aheadX, aheadZ)) break;
                     if (worked && !Priming && watch.Elapsed.TotalMilliseconds + PIECE_MS > budgetMs) break;
                     m_Making.BuildStep();
                     worked = true;
