@@ -448,9 +448,8 @@ namespace SeamlessOutdoors
             {
                 if (m_Making != null)
                 {
-                    // A far chunk whose analysis is done is meshed by the background call, on its smaller budget: with the
-                    // analysis quick, one came along nearly every frame and took the urgent budget every frame. The slot is
-                    // still finished here when an urgent chunk is waiting for it.
+                    // A far chunk is meshed by the background call, on its own smaller budget, so that it does not take the
+                    // urgent one. The slot is finished here only when it holds an urgent chunk or one is waiting for it.
                     if (urgentOnly && !Priming && !Urgent(m_MakingKey, playerX, playerZ, aheadX, aheadZ) && !UrgentMissing(playerX, playerZ, aheadX, aheadZ)) break;
                     if (worked && !Priming && watch.Elapsed.TotalMilliseconds + PIECE_MS > budgetMs) break;
                     m_Making.BuildStep();

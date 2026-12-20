@@ -13,8 +13,30 @@ namespace SeamlessOutdoors
 
         // Terrain heights per world cell, by 64 x 64 block (NaN: no terrain): a chunk's padding is its neighbours'
         // ground too, which each analysis sampled again. Kept for the region; a few MB at most.
-        private readonly Dictionary<long, float[]> m_Heights = new Dictionary<long, float[]>();
-        private const int MAX_HEIGHT_BLOCKS = 600;
+        private readonly HeightCache m_Heights = new HeightCache(600);
+
+        // Height blocks by key, up to a capacity. When it is full the oldest block is dropped to make room for a new one.
+        // Only this class touches the two collections, so they stay in step.
+        private sealed class HeightCache
+        {
+            private readonly Dictionary<long, float[]> m_Blocks = new Dictionary<long, float[]>();
+            private readonly Queue<long> m_Order = new Queue<long>();
+            private readonly int m_Capacity;
+
+            public HeightCache(int capacity) { m_Capacity = capacity; }
+
+            public bool TryGet(long key, out float[] heights) => m_Blocks.TryGetValue(key, out heights);
+
+            public void Add(long key, float[] heights)
+            {
+                if (m_Blocks.ContainsKey(key)) { m_Blocks[key] = heights; return; }
+                while (m_Blocks.Count >= m_Capacity) m_Blocks.Remove(m_Order.Dequeue());
+                m_Blocks[key] = heights;
+                m_Order.Enqueue(key);
+            }
+
+            public void Clear() { m_Blocks.Clear(); m_Order.Clear(); }
+        }
 
         internal float CellHeight(int column, int row)
         {
@@ -22,8 +44,8 @@ namespace SeamlessOutdoors
             return BlockHeights(blockX, blockZ)[(row - blockZ * SnowState.BLOCK) * SnowState.BLOCK + (column - blockX * SnowState.BLOCK)];
         }
 
-        // The heights of a row's cells, 'count' of them from 'column', into 'into' from 'offset': each block's array is
-        // looked up once for its stretch of the row, not once a cell.
+        // The heights of 'count' cells of a row, from 'column', copied into 'into' from 'offset'. Each block the row
+        // crosses is looked up once.
         internal void CellHeights(int column, int row, int count, float[] into, int offset)
         {
             int blockZ = SnowMath.FloorDiv(row, SnowState.BLOCK), rowStart = (row - blockZ * SnowState.BLOCK) * SnowState.BLOCK;
@@ -36,22 +58,21 @@ namespace SeamlessOutdoors
             }
         }
 
-        // A block's heights, all of its cells worked out together the first time it is asked for. With the terrains
-        // known to be alive (asked once for the block, not once a cell: it is a call into the game) and the ice's
-        // bounds read once.
+        // A block's heights: all of its cells are worked out together the first time the block is asked for. Whether
+        // the terrains are alive is checked once for the block (each check is a call into the game), and the ice's
+        // bounds are read once.
         private float[] BlockHeights(int blockX, int blockZ)
         {
             long key = SnowMath.Key(blockX, blockZ);
             float[] heights;
-            if (m_Heights.TryGetValue(key, out heights)) return heights;
-            if (m_Heights.Count >= MAX_HEIGHT_BLOCKS) m_Heights.Clear();
+            if (m_Heights.TryGet(key, out heights)) return heights;
             heights = new float[SnowState.BLOCK * SnowState.BLOCK];
             bool alive = true;
             for (int index = 0; index < m_Terrains.Count && alive; index++) alive = m_Terrains[index].Terrain != null;
             bool hasIce = m_Ice != null;
             Bounds ice = hasIce ? m_Ice.bounds : default(Bounds);
-            // Its bounds are a box: for a long winding creek that covers hundreds of metres, and every cell in it was asked
-            // of the game with a ray. Only where the ice really passes through the block are they asked now.
+            // The ice's bounds are a box, which for a long winding creek covers hundreds of metres. Rays are cast only
+            // in a block the ice really passes through.
             if (hasIce && m_IceQuery && !IceIn(blockX, blockZ, ice)) hasIce = false;
             int cellIndex = 0;
             for (int row = blockZ * SnowState.BLOCK; row < (blockZ + 1) * SnowState.BLOCK; row++)
@@ -60,7 +81,7 @@ namespace SeamlessOutdoors
                     float ground;
                     heights[cellIndex++] = TerrainHeight(column * SnowState.CELL, row * SnowState.CELL, alive, hasIce, ice, out ground) ? ground : float.NaN;
                 }
-            m_Heights[key] = heights;
+            m_Heights.Add(key, heights);
             return heights;
         }
 
@@ -91,8 +112,8 @@ namespace SeamlessOutdoors
         // Some regions' frozen water is a mesh of its own over the bed (Pleasant Valley's creek: ice up to metres over
         // the terrain, the snow lay under it unseen). Where its flat surface stands over the terrain, it is the ground.
         private MeshCollider m_Ice;
-        // Whether the game's box overlap sees the ice mesh at all (checked when the region is entered); if it does not,
-        // every cell inside the ice's bounds is asked with a ray, as before.
+        // Whether the game's box overlap sees the ice mesh at all (checked when the region is entered). If it does not,
+        // a ray is cast for every cell inside the ice's bounds.
         private bool m_IceQuery;
 
         // Does the ice mesh reach into this block's column of space (the whole height a ray runs through)?
