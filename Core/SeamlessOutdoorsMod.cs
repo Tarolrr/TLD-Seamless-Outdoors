@@ -52,11 +52,21 @@ namespace SeamlessOutdoors
 
         public override void OnUpdate()
         {
+            if (Input.GetKeyDown(KeyCode.F5)) SnowProfiler.Visible = !SnowProfiler.Visible;
+            if (Input.GetKeyDown(KeyCode.F6)) SnowProfiler.Toggle();
+            SnowProfiler.BeginFrame();
+            long updateStart = SnowProfiler.Start();
             try
             {
+                long section = SnowProfiler.Start();
                 ModServices.SnowClock.Tick();
+                SnowProfiler.End(2, section);
+                section = SnowProfiler.Start();
                 ModServices.SnowWorld.Update();
+                SnowProfiler.End(3, section);
+                section = SnowProfiler.Start();
                 ModServices.TerrainDetail.Update();
+                SnowProfiler.End(4, section);
                 ModServices.SnowBench.Update();
                 ModServices.SnowExport.Update();
                 if (DebugKeys.Value && Input.GetKeyDown(KeyCode.F11)) ModServices.SnowExport.Start();
@@ -90,7 +100,10 @@ namespace SeamlessOutdoors
                 LoggerInstance.Error("Update failed, snow dropped: " + exception);
                 ModServices.SnowWorld.DropAll();
             }
+            finally { SnowProfiler.End(0, updateStart); }
         }
+
+        public override void OnGUI() => SnowProfiler.Draw();
 
         public override void OnSceneWasInitialized(int buildIndex, string sceneName)
         {
@@ -101,8 +114,13 @@ namespace SeamlessOutdoors
 
         public override void OnLateUpdate()
         {
-            ModServices.SnowAnimals.LateUpdate(); ModServices.SnowItems.LateUpdate(); ModServices.SnowShovel.LateUpdate();
-            ModServices.SeasonIndicator.LateUpdate(); ModServices.SeasonAnnouncement.LateUpdate();
+            long start = SnowProfiler.Start();
+            try
+            {
+                ModServices.SnowAnimals.LateUpdate(); ModServices.SnowItems.LateUpdate(); ModServices.SnowShovel.LateUpdate();
+                ModServices.SeasonIndicator.LateUpdate(); ModServices.SeasonAnnouncement.LateUpdate();
+            }
+            finally { SnowProfiler.End(1, start); SnowProfiler.Frame(); }
         }
 
         // Deepest unpacked snow the player stepped into lately, for the walking speed.

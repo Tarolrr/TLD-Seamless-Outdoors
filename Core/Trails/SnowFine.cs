@@ -27,6 +27,12 @@ namespace SeamlessOutdoors
         private float m_ScanAt;
 
         public int Count => m_Patches.Count;
+        internal void ProfileQueues(out int add, out int redraw)
+        {
+            add = m_ToAdd.Count;
+            redraw = 0;
+            foreach (var patch in m_Patches.Values) if (patch.Dirty) redraw++;
+        }
         public double RebuildMsTotal; public int RebuildCount;
 
         private static int BlockOf(float worldCoordinate) => (int)Math.Floor(worldCoordinate / BLOCK_METRES);
@@ -138,17 +144,22 @@ namespace SeamlessOutdoors
             // Nearest first; what is left of them waits a frame (in front of the far ones next time round).
             m_Near.Sort(m_Nearest);
             for (int index = 0; index < m_Near.Count && (index == 0 || ModServices.SnowWorld.Priming || m_Watch.Elapsed.TotalMilliseconds < NEAR_BUDGET_MS); index++)
-                Redraw(m_Near[index]);
+                Redraw(m_Near[index], true);
             var watch = m_Watch;
             watch.Restart();
             m_Waiting.Sort(m_Oldest);
             for (int index = 0; index < m_Waiting.Count && (index == 0 || ModServices.SnowWorld.Priming || watch.Elapsed.TotalMilliseconds < BUDGET_MS); index++)
-                Redraw(m_Waiting[index]);
+                Redraw(m_Waiting[index], false);
 
             foreach (long key in m_Recut)
             {
                 SnowChunk chunk = ModServices.SnowWorld.ChunkAt((int)(key >> 32), (int)(uint)key);
-                if (chunk != null) chunk.Retriangulate();
+                if (chunk != null)
+                {
+                    long operationStart = SnowProfiler.Start();
+                    chunk.Retriangulate();
+                    SnowProfiler.Operation(9, operationStart);
+                }
             }
             m_Recut.Clear();
         }
@@ -158,10 +169,12 @@ namespace SeamlessOutdoors
         private readonly Comparison<TrailPatch> m_Nearest = (first, second) => first.Away.CompareTo(second.Away);
         private readonly Stopwatch m_Watch = new Stopwatch(), m_One = new Stopwatch();
 
-        private void Redraw(TrailPatch patch)
+        private void Redraw(TrailPatch patch, bool near)
         {
             m_One.Restart();
+            long operationStart = SnowProfiler.Start();
             Rebuild(patch);
+            SnowProfiler.Operation(near ? 7 : 8, operationStart);
             RebuildMsTotal += m_One.Elapsed.TotalMilliseconds; RebuildCount++;
         }
 
@@ -207,7 +220,9 @@ namespace SeamlessOutdoors
             {
                 var next = m_ToAdd[m_ToAdd.Count - 1];
                 m_ToAdd.RemoveAt(m_ToAdd.Count - 1);
+                long operationStart = SnowProfiler.Start();
                 Add(next.Item2, next.Item3, patchesPerChunk);
+                SnowProfiler.Operation(6, operationStart);
             }
         }
 
@@ -359,7 +374,9 @@ namespace SeamlessOutdoors
         {
             int pointsPerSide = SIDE_CELLS + 1, ringedSide = pointsPerSide + 2, smoothSide = SIDE_CELLS + 1 + 2 * SMOOTH_PAD, patchesPerChunk = (int)Math.Round(SnowState.BLOCK * SnowState.CELL / BLOCK_METRES);
             SnowChunk chunk = ModServices.SnowWorld.ChunkAt(SnowMath.FloorDiv(patch.BlockX, patchesPerChunk), SnowMath.FloorDiv(patch.BlockZ, patchesPerChunk));
+            long lap = SnowProfiler.Start();
             ReadRemoved(patch);
+            SnowProfiler.Lap(31, ref lap);
             if (m_Heights == null) m_Heights = new float[ringedSide * ringedSide];
             // Fresh: the surface read again from the chunks (all of it, or the part a chunk changed); retri: which
             // quads there are worked out again (only when a point came or went off the snow).
@@ -398,6 +415,7 @@ namespace SeamlessOutdoors
                 patch.StaleI0 = patch.StaleJ0 = int.MaxValue; patch.StaleI1 = patch.StaleJ1 = int.MinValue;
             }
 
+            SnowProfiler.Lap(32, ref lap);
             // Heights over the patch and a one-cell ring around it, so edge normals see their neighbours.
             float low = float.MaxValue;
             for (int row = -1; row <= pointsPerSide; row++)
@@ -437,6 +455,7 @@ namespace SeamlessOutdoors
                     if (inside) { patch.Heights[row * pointsPerSide + column] = height; low = Math.Min(low, height); }
                 }
 
+            SnowProfiler.Lap(33, ref lap);
             var triangles = m_Triangles;
             triangles.Clear();
             for (int row = 0; row < pointsPerSide; row++)
@@ -492,6 +511,7 @@ namespace SeamlessOutdoors
                     else { triangles.Add(pointIndex); triangles.Add(pointIndex + pointsPerSide); triangles.Add(pointIndex + pointsPerSide + 1); triangles.Add(pointIndex); triangles.Add(pointIndex + pointsPerSide + 1); triangles.Add(pointIndex + 1); }
                 }
 
+            SnowProfiler.Lap(34, ref lap);
             // The skirt: each edge vertex again, a few centimetres lower, joined to it both ways round.
             int skirtStart = pointsPerSide * pointsPerSide;
             for (int side = 0; side < 4; side++)
@@ -509,6 +529,7 @@ namespace SeamlessOutdoors
                     triangles.Add(borderIndex); triangles.Add(nextBorder); triangles.Add(skirtIndex); triangles.Add(nextBorder); triangles.Add(nextSkirt); triangles.Add(skirtIndex);
                 }
 
+            SnowProfiler.Lap(35, ref lap);
             // Along the snow's edge a face hangs from it into the ground, both ways round.
             int face = FaceStart;
             for (int pointIndex = 0; pointIndex < pointsPerSide * pointsPerSide; pointIndex++)
@@ -533,11 +554,13 @@ namespace SeamlessOutdoors
                     }
             }
 
+            SnowProfiler.Lap(36, ref lap);
             m_Upload.Vertices(patch.Mesh, patch.Vertices);
             m_Upload.Normals(patch.Mesh, patch.Normals);
             if (retri) m_Upload.TextureCoords(patch.Mesh, patch.TextureCoords);
             if (retri) m_Upload.Triangles(patch.Mesh, triangles);
             patch.Mesh.RecalculateBounds();
+            SnowProfiler.Lap(37, ref lap);
             patch.Dirty = false;
         }
 

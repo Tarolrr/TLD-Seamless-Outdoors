@@ -25,7 +25,12 @@ namespace SeamlessOutdoors
             int row = Math.Max(0, Math.Min((int)((z - MinZ) / (MaxZ - MinZ) * HoleResolution), HoleResolution - 1));
             int sampleIndex = row * HoleResolution + column;
             bool open;
-            if (!Holes.TryGetValue(sampleIndex, out open)) Holes[sampleIndex] = open = Data.IsHole(column, row);
+            if (!Holes.TryGetValue(sampleIndex, out open))
+            {
+                long probe = SnowProfiler.Start();
+                Holes[sampleIndex] = open = Data.IsHole(column, row);
+                SnowProfiler.Interop(7, probe);
+            }
             return open;
         }
 
@@ -33,7 +38,12 @@ namespace SeamlessOutdoors
         {
             int sampleIndex = row * Resolution + column;
             float height = Points[sampleIndex];
-            if (float.IsNaN(height)) Points[sampleIndex] = height = Data.GetHeight(column, row);
+            if (float.IsNaN(height))
+            {
+                long probe = SnowProfiler.Start();
+                Points[sampleIndex] = height = Data.GetHeight(column, row);
+                SnowProfiler.Interop(5, probe);
+            }
             return height;
         }
 

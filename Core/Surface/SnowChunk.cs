@@ -136,7 +136,8 @@ namespace SeamlessOutdoors
         // The next piece of the making: the surface, then its triangles and the renderer (some 2-6 ms each).
         public void BuildStep()
         {
-            if (m_Stage == 0) { Rebuild(); m_Stage = 1; return; }
+            long stageStart = SnowProfiler.Start();
+            if (m_Stage == 0) { Rebuild(); m_Stage = 1; SnowProfiler.Stage(9, stageStart); return; }
             Retriangulate();
             m_Object.AddComponent<MeshFilter>().sharedMesh = m_Mesh;
             var renderer = m_Object.AddComponent<MeshRenderer>();
@@ -145,6 +146,7 @@ namespace SeamlessOutdoors
             renderer.receiveShadows = true;
             ModServices.SnowWorld.Register(renderer);
             m_Stage = 2;
+            SnowProfiler.Stage(10, stageStart);
         }
 
         private bool m_Core;
@@ -485,18 +487,32 @@ namespace SeamlessOutdoors
             bool full = m_Full || m_Base == null || m_DirtyMaxColumn < m_DirtyMinColumn
                 || Math.Abs(fallen - m_BaseFallen) >= REBASE_DEPTH || Math.Abs(most - m_BaseMost) >= REBASE_DEPTH;
             int firstColumn, firstRow, lastColumn, lastRow;
+            long lap = SnowProfiler.Start();
+            int kind = full ? 11 : 21;
             if (full)
             {
                 BuildBase(fallen);
                 m_BaseFallen = fallen; m_BaseMost = most;
+                SnowProfiler.Lap(kind, ref lap);
                 // Where the player has changed no snow, Depth is the fallen snow's and every mark is exactly 0: nothing to work out.
-                if (!ModServices.SnowState.AnyBlockIn(analysis.FirstColumn, analysis.FirstRow, analysis.FirstColumn + pointsPerSide - 1, analysis.FirstRow + pointsPerSide - 1))
-                    Array.Clear(m_Mark, 0, m_Mark.Length);
+                // (The first few such chunks are worked out the long way too, and compared, with the debug keys on.)
+                bool marked = ModServices.SnowState.AnyBlockIn(analysis.FirstColumn, analysis.FirstRow, analysis.FirstColumn + pointsPerSide - 1, analysis.FirstRow + pointsPerSide - 1);
+                bool check = !marked && s_Checked < MARK_CHECKS && SeamlessOutdoorsMod.DebugKeys.Value;
+                if (!marked && !check) Array.Clear(m_Mark, 0, m_Mark.Length);
                 else
                 {
                     for (int pointIndex = 0; pointIndex < m_Mark.Length; pointIndex++) m_Mark[pointIndex] = Valid(pointIndex) ? RawMark(pointIndex, fallen) : 0f;
                     Blur(ref m_Mark, 1); Blur(ref m_Mark, pointsPerSide);
+                    if (check)
+                    {
+                        s_Checked++;
+                        float largest = 0f;
+                        for (int pointIndex = 0; pointIndex < m_Mark.Length; pointIndex++) largest = Math.Max(largest, Math.Abs(m_Mark[pointIndex]));
+                        MelonLoader.MelonLogger.Msg($"[CHECK] Chunk {ChunkX},{ChunkZ}: no player snow near, marks worked out anyway: largest {largest:E2} (must be 0) {s_Checked}/{MARK_CHECKS}.");
+                        if (largest != 0f) MelonLoader.MelonLogger.Warning("[CHECK] The marks of a chunk with no player snow are not 0: the shortcut would change the snow.");
+                    }
                 }
+                SnowProfiler.Lap(kind + 1, ref lap);
                 firstColumn = firstRow = 0; lastColumn = lastRow = pointsPerSide - 1;
             }
             else
@@ -505,6 +521,7 @@ namespace SeamlessOutdoors
                 firstColumn = Math.Max(0, m_DirtyMinColumn - 1); firstRow = Math.Max(0, m_DirtyMinRow - 1);
                 lastColumn = Math.Min(pointsPerSide - 1, m_DirtyMaxColumn + 1); lastRow = Math.Min(pointsPerSide - 1, m_DirtyMaxRow + 1);
                 BlurMarkWindow(fallen, firstColumn, firstRow, lastColumn, lastRow);
+                SnowProfiler.Lap(kind + 1, ref lap);
             }
             for (int row = firstRow; row <= lastRow; row++)
                 for (int column = firstColumn; column <= lastColumn; column++)
@@ -513,8 +530,11 @@ namespace SeamlessOutdoors
                     m_Shown[pointIndex] = !Valid(pointIndex) ? 0f : Math.Min(ModServices.SnowRegionDepth.Soft(Math.Max(0f, m_Base[pointIndex] - analysis.Ground[pointIndex] + m_Mark[pointIndex])), analysis.Cap[pointIndex]);
                 }
 
+            SnowProfiler.Lap(kind + 2, ref lap);
             Ceiling();
+            SnowProfiler.Lap(kind + 3, ref lap);
             EnsureBend();
+            SnowProfiler.Lap(kind + 4, ref lap);
             m_Deepness = SnowMath.Smooth((fallen - DEEP_SMOOTH_FROM) / DEEP_SMOOTH_FULL);
 
             // The points whose height changed, and one more round whose shading follows them.
@@ -544,6 +564,7 @@ namespace SeamlessOutdoors
                     var normal = default(Vector3); normal.x = normalX * inverseLength; normal.y = normalY * inverseLength; normal.z = normalZ * inverseLength;
                     m_Normals[pointIndex] = normal;
                 }
+            SnowProfiler.Lap(kind + 5, ref lap);
             // Where the snow's edge crosses a grid edge: at the crossing, as high as the end with snow (full height
             // against a wall, at the ground where an open edge was already brought down to it).
             if (m_EdgeEnd == null)
@@ -563,11 +584,14 @@ namespace SeamlessOutdoors
                 m_Vertices[vertexIndex] = vertex;
                 m_Normals[vertexIndex] = m_Normals[end];
             }
+            SnowProfiler.Lap(kind + 6, ref lap);
             PlaceSkirts();
+            SnowProfiler.Lap(kind + 7, ref lap);
             s_Upload.Vertices(m_Mesh, m_Vertices);
             s_Upload.Normals(m_Mesh, m_Normals);
             if (m_TextureCoords != null && m_TextureCoords.Length == m_Vertices.Length && m_SkirtOf.Count > 0) s_Upload.TextureCoords(m_Mesh, m_TextureCoords);
             m_Mesh.RecalculateBounds();
+            SnowProfiler.Lap(kind + 8, ref lap);
             m_Dirty = false; m_Full = false;
             m_DirtyMinColumn = m_DirtyMinRow = int.MaxValue; m_DirtyMaxColumn = m_DirtyMaxRow = -1;
             // Trail blocks laid on this surface, and decks over it, follow it where it changed.
@@ -575,6 +599,7 @@ namespace SeamlessOutdoors
             float maxX = (analysis.FirstColumn + apron + lastInnerColumn) * SnowState.CELL, maxZ = (analysis.FirstRow + apron + lastInnerRow) * SnowState.CELL;
             ModServices.SnowFine.SurfaceChanged(ChunkX, ChunkZ, minX, minZ, maxX, maxZ);
             ModServices.SnowDeck.GroundChanged((minX + maxX) * 0.5f, (minZ + maxZ) * 0.5f, Math.Max(maxX - minX, maxZ - minZ) * 0.5f);
+            SnowProfiler.Lap(kind + 9, ref lap);
         }
 
         // Thinner than this the snow is not shaped at all; the waves and smoothing come on over the span after it.
@@ -680,6 +705,8 @@ namespace SeamlessOutdoors
         }
 
         private static float[] s_Keep, s_Even;
+        private const int MARK_CHECKS = 20;
+        private static int s_Checked;
 
         // What the player did to the snow here (trail, berm, dug pit), against the fallen snow.
         private float RawMark(int pointIndex, float fallen)

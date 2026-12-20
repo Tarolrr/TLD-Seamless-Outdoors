@@ -46,6 +46,7 @@ namespace SeamlessOutdoors
             if (m_Heights.TryGetValue(key, out heights)) return heights;
             if (m_Heights.Count >= MAX_HEIGHT_BLOCKS) m_Heights.Clear();
             heights = new float[SnowState.BLOCK * SnowState.BLOCK];
+            SnowProfiler.Count(3, heights.Length);
             bool alive = true;
             for (int index = 0; index < m_Terrains.Count && alive; index++) alive = m_Terrains[index].Terrain != null;
             bool hasIce = m_Ice != null;
@@ -84,8 +85,11 @@ namespace SeamlessOutdoors
                 Bounds whole = m_Ice.bounds;
                 var seen = Physics.OverlapBox(whole.center, whole.extents + SnowGround.NewVector(ICE_MARGIN, ICE_MARGIN, ICE_MARGIN), Quaternion.identity, 1 << m_Ice.gameObject.layer, QueryTriggerInteraction.Ignore);
                 foreach (var collider in seen) if (collider != null && collider.Pointer == m_Ice.Pointer) m_IceQuery = true;
-                if (!m_IceQuery) MelonLoader.MelonLogger.Msg($"[{region}] The ice mesh is not seen by box overlap: its bounds are used as before.");
+                MelonLoader.MelonLogger.Msg($"[{region}] Ice mesh seen by box overlap: {m_IceQuery}.");
             }
+            foreach (var piece in m_Terrains)
+                MelonLoader.MelonLogger.Msg($"[{region}] Terrain {piece.MaxX - piece.MinX:F0} x {piece.MaxZ - piece.MinZ:F0} m, heightmap {piece.Resolution}, holes {piece.HoleResolution}.");
+            MelonLoader.MelonLogger.Msg($"[{region}] {m_Terrains.Count} terrain(s); ice mesh: {(m_Ice != null ? m_Ice.bounds.ToString() : "none")}.");
         }
 
         // Some regions' frozen water is a mesh of its own over the bed (Pleasant Valley's creek: ice up to metres over
@@ -193,7 +197,9 @@ namespace SeamlessOutdoors
                 RaycastHit hit;
                 if (y < ice.max.y && x >= ice.min.x && x <= ice.max.x && z >= ice.min.z && z <= ice.max.z)
                 {
+                    long probe = SnowProfiler.Start();
                     bool struck = m_Ice.Raycast(new Ray(SnowGround.NewVector(x, ICE_FROM, z), SnowGround.NewVector(0f, -1f, 0f)), out hit, 2f * ICE_FROM);
+                    SnowProfiler.Interop(9, probe);
                     if (struck && hit.normal.y > ICE_FLAT) y = Math.Max(y, hit.point.y);
                 }
             }

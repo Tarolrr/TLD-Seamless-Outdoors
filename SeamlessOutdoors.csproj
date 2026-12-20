@@ -33,6 +33,7 @@
     <Reference Include="UnityEngine.TerrainModule"><HintPath>$(TheLongDarkPath)\MelonLoader\Il2CppAssemblies\UnityEngine.TerrainModule.dll</HintPath><Private>False</Private></Reference>
     <Reference Include="Unity.Mathematics"><HintPath>$(TheLongDarkPath)\MelonLoader\Il2CppAssemblies\Unity.Mathematics.dll</HintPath><Private>False</Private></Reference>
     <Reference Include="UnityEngine.InputLegacyModule"><HintPath>$(TheLongDarkPath)\MelonLoader\Il2CppAssemblies\UnityEngine.InputLegacyModule.dll</HintPath><Private>False</Private></Reference>
+    <Reference Include="UnityEngine.IMGUIModule"><HintPath>$(TheLongDarkPath)\MelonLoader\Il2CppAssemblies\UnityEngine.IMGUIModule.dll</HintPath><Private>False</Private></Reference>
   </ItemGroup>
   <Target Name="CopyToMods" AfterTargets="Build">
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(TheLongDarkPath)\Mods" />
@@ -60,6 +61,7 @@
     <Compile Include="Core\Hud\SeasonBadge.cs" />
     <Compile Include="Core\Hud\SeasonIndicator.cs" />
     <Compile Include="Core\Dev\SnowBench.cs" />
+    <Compile Include="Core\Dev\SnowProfiler.cs" />
     <Compile Include="Core\Dev\SnowExport.cs" />
     <Compile Include="Core\Far\FarLayer.cs" />
     <Compile Include="Core\Far\SnowFar.cs" />

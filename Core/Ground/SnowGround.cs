@@ -43,6 +43,7 @@ namespace SeamlessOutdoors
             var terrain = new float[pointCount];
             var cap = new float[pointCount];
             float lowest = float.MaxValue, highest = float.MinValue;
+            SnowProfiler.Mark(0);
 
             for (int row = 0; row < pointsPerSide; row++)
             {
@@ -60,6 +61,7 @@ namespace SeamlessOutdoors
             }
             if (lowest == float.MaxValue) yield break;
 
+            SnowProfiler.Mark(1);
             // Snow runs through built things; roofs, floors and walls are not ray-tested per cell.
             // Only huts whose interior is in the same scene are kept clear, below.
             float half = pointsPerSide * cell * 0.5f;
@@ -76,6 +78,8 @@ namespace SeamlessOutdoors
             }
             yield return null;
 
+            SnowProfiler.Count(0, hits.Length); SnowProfiler.Count(1, colliders.Count);
+            SnowProfiler.Mark(2);
             // Where the wind leaves the snow deeper or thinner round trees and obstacles (SnowShape), as a factor on
             // its depth; Drift holds that factor less one.
             var drift = new float[pointCount];
@@ -83,11 +87,13 @@ namespace SeamlessOutdoors
             while (shaper.MoveNext()) yield return null;
 
             yield return null;
+            SnowProfiler.Mark(3);
             // Hut walls often have no collider, so the hut's oriented box, drawn in by the eaves, gives the wall line.
             // No snow inside it; ordinary snow outside, eaves included.
             var hutInside = new bool[pointCount];
             var huts = ModServices.GroundBuildings.FindHuts(colliders, mask);
             yield return null;
+            SnowProfiler.Count(2, huts.Count); SnowProfiler.Mark(4);
             foreach (Hut hut in huts)
                 for (int pointIndex = 0; pointIndex < pointCount; pointIndex++)
                 {
@@ -107,10 +113,12 @@ namespace SeamlessOutdoors
             var step = new float[pointCount];
             for (int pointIndex = 0; pointIndex < pointCount; pointIndex++) inward[pointIndex] = -1f;
             yield return null;
+            SnowProfiler.Mark(5);
             CloseThinGaps(pointsPerSide, ground, cap, inward, step);
 
             // Round a building the snow lies at its full depth right up to where it stops (a wall, a threshold, a
             // floor): no ramp or fade down towards it. Only steep ground holds less.
+            SnowProfiler.Mark(6);
             var taper = new float[pointsPerSide * pointsPerSide];
             for (int row = 0; row < pointsPerSide; row++)
                 for (int column = 0; column < pointsPerSide; column++)
@@ -124,9 +132,11 @@ namespace SeamlessOutdoors
                 }
 
             yield return null;
+            SnowProfiler.Mark(7);
             var field = BuildField(pointsPerSide, originX, originZ, ground, huts);
             yield return null;
 
+            SnowProfiler.Mark(8);
             // Crop to the chunk and its apron.
             int resultSide = inner + 2 * APRON, trim = PAD - APRON;
             var result = new ChunkGround

@@ -60,6 +60,7 @@ namespace SeamlessOutdoors
                 IntPtr key;
                 if (!m_ThingOfCollider.TryGetValue(collider.Pointer, out key))
                 {
+                    SnowProfiler.Count(4, 1);
                     if (++fresh % NEW_PER_SLICE == 0) { yield return null; if (collider == null) continue; }
                     string type = collider.GetIl2CppType().Name;
                     key = IntPtr.Zero;

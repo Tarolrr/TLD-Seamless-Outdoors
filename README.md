@@ -123,3 +123,15 @@ Hinterland.
 
 ## If you'd like to support me and my mods:
 ### https://buymeacoffee.com/karsontr13
+
+## Profiling
+
+Press F6 during play to record a 30-second performance sample (press F6 again to stop early). Results are written to
+`MelonLoader/Latest.log` with the prefix `[PROFILE]`. The report gives whole-game frame time percentiles and main-thread
+wall times for the mod's Update, LateUpdate and major snow systems. World subsections are included in the world total.
+It does not measure GPU time, Harmony callbacks, loading work or background threads. Record separate samples while
+standing still, walking and digging. F9's object snow comparison remains available when `DebugKeys` is enabled.
+F6 also shows a graph of selected chunk and trail operations; F5 hides or shows it. The overlay reports min/average/max
+operation times for the last 300 frames. Each sample writes per-frame times, operation
+statistics and queue counts to `UserData/SnowProfiles/*.csv`. The frame-time and mod-time columns may not align;
+do not use individual rows to infer causality. Instrumentation adds overhead; GPU and some mod work are excluded.

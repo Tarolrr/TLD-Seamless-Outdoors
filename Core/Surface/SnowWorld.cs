@@ -138,6 +138,14 @@ namespace SeamlessOutdoors
         public int CoreVersion;
         public double BuildMsTotal, RebuildMsTotal; public int BuildCount, RebuildCount, RaysTotal;
         public int Count => m_Chunks.Count;
+        internal void ProfileQueues(out int build, out int redraw, out int core)
+        {
+            // Parked jobs are already represented in m_Missing.
+            build = m_Missing.Count + (m_Job != null ? 1 : 0) + (m_Making != null ? 1 : 0);
+            redraw = 0;
+            foreach (var chunk in m_Chunks.Values) if (chunk.Dirty && !chunk.Dead) redraw++;
+            core = m_CoreQueue.Count;
+        }
         // The snow is on in the region the player is in.
         public bool Active => m_Scene != null;
 
@@ -222,6 +230,7 @@ namespace SeamlessOutdoors
             float hours = ModServices.SnowClock.Hours, deltaTime = Time.deltaTime;
             bool indoors = Indoors();
 
+            long profileSection = SnowProfiler.Start();
             // The ring follows the player a chunk at a time.
             int playerChunkX = SnowMath.FloorDiv(SnowState.Cell(position.x), SnowState.BLOCK), playerChunkZ = SnowMath.FloorDiv(SnowState.Cell(position.z), SnowState.BLOCK);
             if (playerChunkX != m_RingChunkX || playerChunkZ != m_RingChunkZ)
@@ -257,6 +266,8 @@ namespace SeamlessOutdoors
             if (!indoors && !Priming && Time.timeScale > 0f && Input.GetKey(SeamlessOutdoorsMod.DigKey.Value)) PlayerSnow.Dig(deltaTime, hours);
             if (!indoors && !Priming && Time.timeScale > 0f && SnowGear.Shovelling() && ModServices.SnowShovel.Down) PlayerSnow.Plough(position, deltaTime * SnowGear.SHOVEL_SPEED, hours);
 
+            SnowProfiler.End(13, profileSection);
+            profileSection = SnowProfiler.Start();
             // New or melted snow redraws everything, a few chunks a frame, once the change is large enough to see.
             float added = hours * SeamlessOutdoorsMod.DepthPerSnowHour.Value;
             // The season can change what lies without any snow or melt (its limit, once the save's clock is back).
@@ -280,16 +291,23 @@ namespace SeamlessOutdoors
             RefreshNearest(position, Stopwatch.StartNew(), Priming ? UNLIMITED_MS : REDRAW_BUDGET_MS, float.MaxValue);
             StepBuild(Priming ? UNLIMITED_MS : BUILD_BUDGET_MS * gain, position.x, position.z, aheadX, aheadZ, false);
             // Built indoors too: SI's windows show the outside, and snow that fell meanwhile must be there.
+            SnowProfiler.End(5, profileSection);
+            profileSection = SnowProfiler.Start();
             ModServices.SnowFine.Update(position, true);
+            SnowProfiler.End(6, profileSection);
             // Behind the loading screen the far snow waits for the near: its holes are then cut once, not again
             // for every chunk that comes in.
+            profileSection = SnowProfiler.Start();
             if (!Priming || !NearPending()) ModServices.SnowFar.Update(position, true);
-            ModServices.SnowDeck.Update(position);
-            ModServices.SnowCaps.Update(position, ModServices.SnowState.Fallen());
-            ModServices.SnowVanilla.Update();
-            ModServices.SnowRoofs.Update(ModServices.SnowState.Fallen());
+            SnowProfiler.End(7, profileSection);
+            profileSection = SnowProfiler.Start(); ModServices.SnowDeck.Update(position); SnowProfiler.End(8, profileSection);
+            profileSection = SnowProfiler.Start(); ModServices.SnowCaps.Update(position, ModServices.SnowState.Fallen()); SnowProfiler.End(9, profileSection);
+            profileSection = SnowProfiler.Start(); ModServices.SnowVanilla.Update(); SnowProfiler.End(10, profileSection);
+            profileSection = SnowProfiler.Start(); ModServices.SnowRoofs.Update(ModServices.SnowState.Fallen()); SnowProfiler.End(11, profileSection);
             // Items lie outdoors: indoors the region's are left as they are.
+            profileSection = SnowProfiler.Start();
             if (!indoors) ModServices.SnowItems.Update(position);
+            SnowProfiler.End(12, profileSection);
         }
 
         // When all trails vanish (melt), the chunks cut open for them are closed again, a few a frame.
@@ -453,7 +471,9 @@ namespace SeamlessOutdoors
                     // still finished here when an urgent chunk is waiting for it.
                     if (urgentOnly && !Priming && !Urgent(m_MakingKey, playerX, playerZ, aheadX, aheadZ) && !UrgentMissing(playerX, playerZ, aheadX, aheadZ)) break;
                     if (worked && !Priming && watch.Elapsed.TotalMilliseconds + PIECE_MS > budgetMs) break;
+                    long operationStart = SnowProfiler.Start();
                     m_Making.BuildStep();
+                    SnowProfiler.Operation(urgentOnly ? 1 : 4, operationStart);
                     worked = true;
                     if (m_Making.Ready)
                     {
@@ -476,10 +496,13 @@ namespace SeamlessOutdoors
                     m_JobKey = m_Missing[pick];
                     m_Missing.RemoveAt(pick);
                     if (m_Parked.TryGetValue(m_JobKey, out m_Job)) m_Parked.Remove(m_JobKey);
-                    else m_Job = SnowGround.Analyse((int)(m_JobKey >> 32), (int)(uint)m_JobKey, m_Mask);
+                    else m_Job = new ProfiledJob((int)(m_JobKey >> 32), (int)(uint)m_JobKey, m_Mask);
                 }
                 worked = true;
-                if (m_Job.MoveNext())
+                long analyseStart = SnowProfiler.Start();
+                bool hasNext = m_Job.MoveNext();
+                SnowProfiler.Operation(urgentOnly ? 0 : 3, analyseStart);
+                if (hasNext)
                 {
                     ChunkGround ground = m_Job.Current;
                     if (ground == null) continue;
@@ -511,7 +534,9 @@ namespace SeamlessOutdoors
                 if (best == null) return;
                 if (!first && watch.Elapsed.TotalMilliseconds > budgetMs) return;
                 var rebuildWatch = Stopwatch.StartNew();
+                long operationStart = SnowProfiler.Start();
                 best.Rebuild();
+                SnowProfiler.Operation(maxDistance == float.MaxValue ? 5 : 2, operationStart);
                 RebuildMsTotal += rebuildWatch.Elapsed.TotalMilliseconds; RebuildCount++;
                 first = false;
             }
