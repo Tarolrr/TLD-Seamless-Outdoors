@@ -17,6 +17,8 @@ namespace SeamlessOutdoors
         internal static MelonPreferences_Entry<float> DepthPerSnowHour, MeltPerSunHour, MaxDepth, DigRate, NearRadius, MidRadius, HorizonRadius, TrailRadius, CapSnowDistance, CapSnowTilt, CapSnowScaleRange, RoofSnowRise;
         internal static MelonPreferences_Entry<bool> CapSnow, HideGameSnow;
         internal static MelonPreferences_Entry<bool> DebugKeys;
+        internal static MelonPreferences_Entry<bool> AdaptiveSnowBudget;
+        internal static MelonPreferences_Entry<float> SnowTargetFps;
         internal static MelonPreferences_Entry<KeyCode> DigKey;
 
         public override void OnInitializeMelon()
@@ -41,6 +43,8 @@ namespace SeamlessOutdoors
             CapSnowTilt = category.CreateEntry("CapSnowTilt", 15f, description: "A copy tilted more than this (degrees) from the baked one gets no cap.");
             CapSnowScaleRange = category.CreateEntry("CapSnowScaleRange", 1.35f, description: "A copy sized more than this factor off the baked one gets no cap.");
             DebugKeys = category.CreateEntry("DebugKeys", false, description: "F7 adds 4 snow hours and logs the snow's cost, F8 melts 10 cm, F9 measures the object snow's frame cost, F10 hides or shows it, F11 writes the region down for baking its snow (prototype testing).");
+            AdaptiveSnowBudget = category.CreateEntry("AdaptiveSnowBudget", true, description: "Experimental: adapt background snow chunk work to recent frame times.");
+            SnowTargetFps = category.CreateEntry("SnowTargetFps", 60f, description: "Target FPS for adaptive background snow budget.");
         }
 
         public override void OnLateInitializeMelon()
@@ -52,6 +56,7 @@ namespace SeamlessOutdoors
 
         public override void OnUpdate()
         {
+            SnowBudget.Frame();
             try
             {
                 ModServices.SnowClock.Tick();

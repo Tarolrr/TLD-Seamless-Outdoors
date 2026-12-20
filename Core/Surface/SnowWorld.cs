@@ -277,8 +277,13 @@ namespace SeamlessOutdoors
             double gain = Warming ? WARM_GAIN : 1.0;
             RefreshNearest(position, watch, URGENT_BUDGET_MS, URGENT_METRES);
             StepBuild(URGENT_BUDGET_MS * gain - watch.Elapsed.TotalMilliseconds, position.x, position.z, aheadX, aheadZ, true);
-            RefreshNearest(position, Stopwatch.StartNew(), Priming ? UNLIMITED_MS : REDRAW_BUDGET_MS, float.MaxValue);
-            StepBuild(Priming ? UNLIMITED_MS : BUILD_BUDGET_MS * gain, position.x, position.z, aheadX, aheadZ, false);
+            // Background work shares the urgent time limit, while retaining its own adaptive limits.
+            // Priming runs behind the loading screen and keeps its existing unrestricted behavior.
+            double remaining = Priming ? UNLIMITED_MS : Math.Max(0, URGENT_BUDGET_MS * gain - watch.Elapsed.TotalMilliseconds);
+            if (remaining > 0)
+                RefreshNearest(position, Stopwatch.StartNew(), Priming ? UNLIMITED_MS : Math.Min(remaining, REDRAW_BUDGET_MS * SnowBudget.Scale), float.MaxValue);
+            remaining = Priming ? UNLIMITED_MS : Math.Max(0, URGENT_BUDGET_MS * gain - watch.Elapsed.TotalMilliseconds);
+            StepBuild(Priming ? UNLIMITED_MS : Math.Min(remaining, BUILD_BUDGET_MS * gain * SnowBudget.Scale), position.x, position.z, aheadX, aheadZ, false);
             // Built indoors too: SI's windows show the outside, and snow that fell meanwhile must be there.
             ModServices.SnowFine.Update(position, true);
             // Behind the loading screen the far snow waits for the near: its holes are then cut once, not again

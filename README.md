@@ -123,3 +123,13 @@ Hinterland.
 
 ## If you'd like to support me and my mods:
 ### https://buymeacoffee.com/karsontr13
+
+## Adaptive snow budget
+
+The experimental `AdaptiveSnowBudget` preference is intended for high-refresh-rate play. At 60 FPS the current fixed
+background budget is usually appropriate, but at 90-144 FPS the same millisecond budget can consume too much of each
+shorter frame. `SnowTargetFps` defaults to 60 and is an explicit target, not automatically detected. Every second the
+controller considers p95 of up to 120 recent update intervals, reducing background chunk build/redraw work when p95
+exceeds 110% of target frame time (more sharply above 120%) and gradually restoring it after stable intervals at or
+below 105%. The scale is 0.2-1.0. Urgent work and trail budgets remain unchanged; soft limits cannot interrupt an
+operation. Loading, initial warming, paused or very long gaps and the F9 benchmark are excluded.

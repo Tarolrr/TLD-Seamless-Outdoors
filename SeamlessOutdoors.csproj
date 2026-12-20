@@ -60,6 +60,7 @@
     <Compile Include="Core\Hud\SeasonBadge.cs" />
     <Compile Include="Core\Hud\SeasonIndicator.cs" />
     <Compile Include="Core\Dev\SnowBench.cs" />
+    <Compile Include="Core\Dev\SnowBudget.cs" />
     <Compile Include="Core\Dev\SnowExport.cs" />
     <Compile Include="Core\Far\FarLayer.cs" />
     <Compile Include="Core\Far\SnowFar.cs" />
