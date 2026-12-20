@@ -13,8 +13,30 @@ namespace SeamlessOutdoors
 
         // Terrain heights per world cell, by 64 x 64 block (NaN: no terrain): a chunk's padding is its neighbours'
         // ground too, which each analysis sampled again. Kept for the region; a few MB at most.
-        private readonly Dictionary<long, float[]> m_Heights = new Dictionary<long, float[]>();
-        private const int MAX_HEIGHT_BLOCKS = 600;
+        private readonly HeightCache m_Heights = new HeightCache(600);
+
+        // Height blocks by key, up to a capacity. When it is full the oldest block is dropped to make room for a new one.
+        // Only this class touches the two collections, so they stay in step.
+        private sealed class HeightCache
+        {
+            private readonly Dictionary<long, float[]> m_Blocks = new Dictionary<long, float[]>();
+            private readonly Queue<long> m_Order = new Queue<long>();
+            private readonly int m_Capacity;
+
+            public HeightCache(int capacity) { m_Capacity = capacity; }
+
+            public bool TryGet(long key, out float[] heights) => m_Blocks.TryGetValue(key, out heights);
+
+            public void Add(long key, float[] heights)
+            {
+                if (m_Blocks.ContainsKey(key)) { m_Blocks[key] = heights; return; }
+                while (m_Blocks.Count >= m_Capacity) m_Blocks.Remove(m_Order.Dequeue());
+                m_Blocks[key] = heights;
+                m_Order.Enqueue(key);
+            }
+
+            public void Clear() { m_Blocks.Clear(); m_Order.Clear(); }
+        }
 
         internal float CellHeight(int column, int row)
         {
@@ -43,8 +65,7 @@ namespace SeamlessOutdoors
         {
             long key = SnowMath.Key(blockX, blockZ);
             float[] heights;
-            if (m_Heights.TryGetValue(key, out heights)) return heights;
-            if (m_Heights.Count >= MAX_HEIGHT_BLOCKS) m_Heights.Clear();
+            if (m_Heights.TryGet(key, out heights)) return heights;
             heights = new float[SnowState.BLOCK * SnowState.BLOCK];
             bool alive = true;
             for (int index = 0; index < m_Terrains.Count && alive; index++) alive = m_Terrains[index].Terrain != null;
@@ -60,7 +81,7 @@ namespace SeamlessOutdoors
                     float ground;
                     heights[cellIndex++] = TerrainHeight(column * SnowState.CELL, row * SnowState.CELL, alive, hasIce, ice, out ground) ? ground : float.NaN;
                 }
-            m_Heights[key] = heights;
+            m_Heights.Add(key, heights);
             return heights;
         }
 
