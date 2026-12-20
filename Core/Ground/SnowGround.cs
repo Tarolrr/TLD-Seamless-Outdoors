@@ -10,6 +10,12 @@ namespace SeamlessOutdoors
         // Cells (SnowState.CELL) sampled around a chunk for analysis; APRON of them are kept for the blur.
         // The pad covers EDGE_RAMP_CELLS and SHELTER_REACH, so neighbouring chunks agree on their shared cells.
         public const int PAD = 44, APRON = 8;
+        // Debug (Shift+F4): the pad chunks are analysed with now; PAD is the default and what PadCheck compares against.
+        internal static int PadNow = PAD;
+        // Debug (Ctrl+F4): analysis steps that read neighbouring cells (and so need the pad) switched off, cumulatively:
+        // 1 no gap bridging, 2 also no smoothing of the snow edge, 3 also no slope rule and no pad at all: the grid is the apron
+        // grid and its arrays are used as they are (no crop copy). 0 is normal.
+        internal static int Skip;
         internal const float SHELTER_GAP = 1.5f, SHELTER_REACH = 1f, MAX_CLIMB = 0.8f;
         // Under a big roof's eaves snow comes in this far: the Camp Office's reach about 1 m past its porch floor,
         // and with 1 m the snow just made the floor's edge in places and stopped short of it in others, as a curtain.
@@ -31,11 +37,13 @@ namespace SeamlessOutdoors
         private const float EDGE_CAP_SLOPE = 2.5f;
         // Runs a slice at a time: each null yielded is a point where the caller may stop for this frame.
         // The last value yielded is the result (or nothing when the chunk has no terrain under it).
-        public static IEnumerator<ChunkGround> Analyse(int chunkX, int chunkZ, int mask)
+        public static IEnumerator<ChunkGround> Analyse(int chunkX, int chunkZ, int mask, int pad = -1)
         {
             const float cell = SnowState.CELL;
-            int inner = SnowState.BLOCK + 1, pointsPerSide = inner + 2 * PAD;
-            int firstColumn = chunkX * SnowState.BLOCK - PAD, firstRow = chunkZ * SnowState.BLOCK - PAD;
+            if (pad < 0) pad = PadNow;
+            if (Skip >= 3) pad = APRON;
+            int inner = SnowState.BLOCK + 1, pointsPerSide = inner + 2 * pad;
+            int firstColumn = chunkX * SnowState.BLOCK - pad, firstRow = chunkZ * SnowState.BLOCK - pad;
             float originX = firstColumn * cell, originZ = firstRow * cell;
             int pointCount = pointsPerSide * pointsPerSide;
 
@@ -107,7 +115,7 @@ namespace SeamlessOutdoors
             var step = new float[pointCount];
             for (int pointIndex = 0; pointIndex < pointCount; pointIndex++) inward[pointIndex] = -1f;
             yield return null;
-            CloseThinGaps(pointsPerSide, ground, cap, inward, step);
+            if (Skip < 1) CloseThinGaps(pointsPerSide, ground, cap, inward, step);
 
             // Round a building the snow lies at its full depth right up to where it stops (a wall, a threshold, a
             // floor): no ramp or fade down towards it. Only steep ground holds less.
@@ -118,7 +126,7 @@ namespace SeamlessOutdoors
                     int pointIndex = row * pointsPerSide + column;
                     if (float.IsNaN(ground[pointIndex])) continue;
                     float open = ModServices.GroundBuildings.Mouth(originX + column * cell, originZ + row * cell, ground[pointIndex]);
-                    taper[pointIndex] = SlopeFactor(ground, terrain, pointsPerSide, column, row, cell) * open;
+                    taper[pointIndex] = (Skip >= 3 ? 1f : SlopeFactor(ground, terrain, pointsPerSide, column, row, cell)) * open;
                     // Held down too, or the smoothing of deep snow would fill hollows right before the mouth.
                     if (open < 1f) cap[pointIndex] = Math.Min(cap[pointIndex], open * EDGE_CAP_SLOPE);
                 }
@@ -128,7 +136,17 @@ namespace SeamlessOutdoors
             yield return null;
 
             // Crop to the chunk and its apron.
-            int resultSide = inner + 2 * APRON, trim = PAD - APRON;
+            int resultSide = inner + 2 * APRON, trim = pad - APRON;
+            // With no pad the analysis grid is the result grid: its arrays are handed over, not copied.
+            if (trim == 0)
+            {
+                yield return new ChunkGround
+                {
+                    PointsPerSide = resultSide, FirstColumn = chunkX * SnowState.BLOCK - APRON, FirstRow = chunkZ * SnowState.BLOCK - APRON,
+                    Ground = ground, Cap = cap, Taper = taper, Field = field, Drift = drift, Inward = inward, Rise = step, Colliders = colliders,
+                };
+                yield break;
+            }
             var result = new ChunkGround
             {
                 PointsPerSide = resultSide, FirstColumn = chunkX * SnowState.BLOCK - APRON, FirstRow = chunkZ * SnowState.BLOCK - APRON,
@@ -156,7 +174,7 @@ namespace SeamlessOutdoors
             var field = new float[pointCount];
             var scratch = new float[pointCount];
             for (int pointIndex = 0; pointIndex < pointCount; pointIndex++) field[pointIndex] = float.IsNaN(ground[pointIndex]) ? -1f : 1f;
-            for (int pass = 0; pass < 2; pass++)
+            for (int pass = 0; pass < (Skip >= 2 ? 0 : 2); pass++)
                 for (int axis = 0; axis < 2; axis++)
                 {
                     int step = axis == 0 ? 1 : pointsPerSide;

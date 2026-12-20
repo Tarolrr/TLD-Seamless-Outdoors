@@ -335,6 +335,9 @@ namespace SeamlessOutdoors
             ModServices.SnowFar.DropOver(minX, minZ, maxX, maxZ);
         }
 
+        // Debug (PadCheck.CyclePad): all ground snow is analysed and built again.
+        public void RebuildAllGround() => RebuildGround(float.MinValue, float.MinValue, float.MaxValue, float.MaxValue);
+
         // The chunks over a square about (x, z) are drawn again.
         public void DirtyChunks(float x, float z, float reach)
         {

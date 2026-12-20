@@ -60,6 +60,13 @@ namespace SeamlessOutdoors
                 ModServices.SnowBench.Update();
                 ModServices.SnowExport.Update();
                 if (DebugKeys.Value && Input.GetKeyDown(KeyCode.F11)) ModServices.SnowExport.Start();
+                if (DebugKeys.Value && Input.GetKeyDown(KeyCode.F4))
+                {
+                    if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) PadCheck.CyclePad();
+                    else if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) PadCheck.CycleSkip();
+                    else PadCheck.Start();
+                }
+                PadCheck.Update();
 
                 if (DebugKeys.Value && Input.GetKeyDown(KeyCode.F9)) ModServices.SnowBench.Start();
                 if (DebugKeys.Value && Input.GetKeyDown(KeyCode.F10) && !ModServices.SnowBench.Running)
